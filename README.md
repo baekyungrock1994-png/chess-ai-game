@@ -41,9 +41,25 @@
 # 1. 의존성 설치
 npm install
 
-# 2. 로컬 개발 서버 실행
+# 2. 환경변수 설정 (.env.example 복사 후 Firebase 웹 앱 구성값 입력)
+cp .env.example .env
+
+# 3. 로컬 개발 서버 실행
 npm run dev
 
-# 3. 배포 빌드
+# 4. 배포 빌드
 npm run build
 ```
+
+---
+
+## 🔐 보안 규칙 (Firebase Realtime Database)
+
+실시간 DB는 저장소의 `database.rules.json` 규칙으로 보호합니다.
+서버에는 자동 적용되지 않으므로, **Firebase 콘솔에 한 번 게시**해야 효력이 생깁니다.
+
+1. <https://console.firebase.google.com> → 프로젝트 `chess-ai-game`
+2. **빌드 → Realtime Database → 규칙(Rules)** 탭
+3. `database.rules.json` 전체 내용을 붙여넣고 **게시(Publish)**
+
+경로별 권한, 적용 후 확인 절차, 남은 위험과 다음 단계는 [`docs/FIREBASE_RULES.md`](docs/FIREBASE_RULES.md)에 정리되어 있습니다.
