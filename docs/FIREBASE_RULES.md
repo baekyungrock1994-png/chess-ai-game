@@ -34,7 +34,7 @@
 | `/students/{이름}/isTournamentRegistered`, `tournamentRegisteredAt` | ✅ | ✅ (추방되지 않은 경우) | 토너먼트 참가 등록 표시 |
 | `/activeRpsSession` | ✅ 누구나 | 🔑 교사만 (세션 시작·판정·종료) | 흑/백 결정 가위바위보 |
 | `/activeRpsSession/p1Choice`, `p2Choice` | ✅ | ✅ (학생 선택 제출) | 학생 가위바위보 선택 |
-| `/teachers/{UID}` | ❌ | ❌ (콘솔에서만 입력) | 교사 허용 목록(선택 사항, 아래 5-3 참고) |
+| `/teachers/{UID}` | ❌ | ❌ (콘솔에서만 입력) | 교사 허용 목록(선택 사항, 아래 7-2 참고) |
 
 🔑 = Google 로그인한 교사 계정. 단, `/teachers` 허용 목록이 비어 있는 동안은 **로그인한 Google 계정이면
 누구나** 교사 권한을 가집니다(현재 앱 동작과 동일). 허용 목록을 채우면 그때부터 목록에 있는 계정만
