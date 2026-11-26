@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getDatabase, ref, set, get, onValue, remove, child } from 'firebase/database';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInAnonymously, signOut, onAuthStateChanged } from 'firebase/auth';
 
 // 기본 환경변수 또는 로컬스토리지에서 Firebase Config 가져오기
 const getStoredConfig = () => {
@@ -32,6 +32,46 @@ export const isFirebaseConfigured = () => {
   return Boolean(cfg.apiKey && cfg.databaseURL);
 };
 
+// ---------------------------------------------------------------------
+// [보안] 비밀번호를 평문 대신 SHA-256 해시(+사용자별 salt)로 저장하기 위한 도구
+// ---------------------------------------------------------------------
+const toHex = (buffer) =>
+  Array.from(new Uint8Array(buffer))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+
+const randomSalt = () => {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return toHex(bytes);
+};
+
+const hashPassword = async (password, salt) => {
+  // crypto.subtle 은 HTTPS/localhost 에서만 있습니다. 없으면 null 을 돌려줍니다.
+  if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+  const data = new TextEncoder().encode(`${salt}:${password}`);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return toHex(digest);
+};
+
+// 익명 세션 연결(규칙의 auth != null 조건을 만족시키기 위한 최소 인증)
+const connectAnonymousSession = (authInstance) => {
+  if (!authInstance) return;
+  if (authInstance.currentUser) return;
+  signInAnonymously(authInstance).catch((error) => {
+    console.warn(
+      '[Firebase] 익명 로그인을 사용할 수 없습니다. Firebase 콘솔 > Authentication > Sign-in method 에서 익명(Anonymous)을 켜 주세요:',
+      error && (error.code || error.message)
+    );
+  });
+};
+
 export const initFirebase = (customConfig = null) => {
   const config = customConfig || getStoredConfig();
 
@@ -44,6 +84,12 @@ export const initFirebase = (customConfig = null) => {
     database = getDatabase(firebaseApp);
     auth = getAuth(firebaseApp);
     googleProvider = new GoogleAuthProvider();
+
+    // [보안] 학생 데이터는 "로그인한 사용자만" 읽도록 규칙이 잠겨 있습니다.
+    // 학생은 구글 로그인을 쓰지 않으므로 익명 세션을 미리 만들어 둡니다.
+    // (Firebase 콘솔 > Authentication > Sign-in method > 익명(Anonymous) 를 켜 주세요.
+    //  꺼져 있으면 경고만 남기고 기존처럼 동작합니다.)
+    connectAnonymousSession(auth);
 
     if (customConfig) {
       localStorage.setItem('firebase_custom_config', JSON.stringify(customConfig));
@@ -131,6 +177,8 @@ export const deleteBotFromFirebase = async (botId) => {
 };
 
 // 4. 학생 간편 로그인 / 가입 (이름 + 비밀번호)
+// 보안: 새로 가입하는 계정의 비밀번호는 평문이 아니라 SHA-256 해시로 저장합니다.
+// 예전(평문) 계정도 로그인은 그대로 되고, 가능하면 해시로 바꿔 둡니다.
 export const loginOrRegisterStudent = async (name, password) => {
   if (!database) throw new Error('Firebase Realtime Database가 연결되어 있지 않습니다.');
   const cleanName = name.trim();
@@ -144,19 +192,47 @@ export const loginOrRegisterStudent = async (name, password) => {
     if (data.isKicked) {
       throw new Error('선생님에 의해 접속이 차단(추방)된 상태입니다. 선생님께 문의해주세요.');
     }
-    if (data.password !== password) {
+
+    let matched = false;
+    if (data.passwordHash && data.passwordSalt) {
+      const hashed = await hashPassword(password, data.passwordSalt);
+      matched = hashed !== null && hashed === data.passwordHash;
+    } else if (typeof data.password === 'string') {
+      // 예전 평문 비밀번호 계정
+      matched = data.password === password;
+      if (matched) {
+        // 해시로 이전(권한이 없으면 조용히 건너뜁니다)
+        const salt = randomSalt();
+        const hashed = await hashPassword(password, salt);
+        if (hashed) {
+          try {
+            await set(studentRef, {
+              ...data,
+              password: null,
+              passwordHash: hashed,
+              passwordSalt: salt
+            });
+          } catch (migrationError) {
+            console.warn('[Firebase] 비밀번호 해시 이전을 건너뜁니다:', migrationError && migrationError.message);
+          }
+        }
+      }
+    }
+
+    if (!matched) {
       throw new Error('비밀번호가 일치하지 않습니다.');
     }
+
     const existingBot = data.savedBot || data.draftBot || null;
     return { name: cleanName, role: 'student', savedBot: existingBot };
   } else {
-    // 신규 등록
-    await set(studentRef, {
-      name: cleanName,
-      password: password,
-      isKicked: false,
-      createdAt: Date.now()
-    });
+    // 신규 등록: 비밀번호는 해시만 저장합니다.
+    const salt = randomSalt();
+    const hashed = await hashPassword(password, salt);
+    const newStudent = hashed
+      ? { name: cleanName, passwordHash: hashed, passwordSalt: salt, isKicked: false, createdAt: Date.now() }
+      : { name: cleanName, password, isKicked: false, createdAt: Date.now() };
+    await set(studentRef, newStudent);
     return { name: cleanName, role: 'student', savedBot: null };
   }
 };

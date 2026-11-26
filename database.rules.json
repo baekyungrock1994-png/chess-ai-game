@@ -12,7 +12,7 @@
       ".read": true,
       ".indexOn": ["registeredAt"],
       "$botId": {
-        ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('teachers').exists()) || ($botId.beginsWith('student_') && newData.child('creator').isString() && newData.child('creator').val().matches(/^.{1,40}$/) && (!data.exists() || data.child('creator').val() === newData.child('creator').val()))",
+        ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || ($botId.beginsWith('student_') && newData.child('creator').isString() && newData.child('creator').val().matches(/^.{1,40}$/) && (!data.exists() || data.child('creator').val() === newData.child('creator').val())))",
         "id": {
           ".validate": "newData.isString() && newData.val() === $botId"
         },
@@ -32,15 +32,21 @@
     },
 
     "students": {
-      ".read": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('teachers').exists())",
+      ".read": "auth != null && root.child('teachers').child(auth.uid).exists()",
       "$studentId": {
-        ".read": true,
-        ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('teachers').exists()) || (!data.exists() && newData.child('name').val() === $studentId && newData.child('password').isString() && newData.child('password').val().matches(/^.{1,100}$/) && newData.child('createdAt').isNumber())",
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || (!data.exists() && newData.child('name').val() === $studentId && newData.child('createdAt').isNumber() && ((newData.child('password').isString() && newData.child('password').val().matches(/^.{1,100}$/)) || (newData.child('passwordHash').isString() && newData.child('passwordSalt').isString()))))",
         "name": {
           ".validate": "newData.isString() && newData.val() === $studentId"
         },
         "password": {
           ".validate": "newData.isString() && newData.val().matches(/^.{1,100}$/)"
+        },
+        "passwordHash": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
+        },
+        "passwordSalt": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{32}$/)"
         },
         "isKicked": {
           ".validate": "newData.isBoolean()"
@@ -52,21 +58,21 @@
           ".validate": "newData.isNumber()"
         },
         "draftBot": {
-          ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('teachers').exists()) || !root.child('students').child($studentId).child('isKicked').val()"
+          ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('students').child($studentId).child('isKicked').val())"
         },
         "savedBot": {
-          ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('teachers').exists()) || !root.child('students').child($studentId).child('isKicked').val()"
+          ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('students').child($studentId).child('isKicked').val())"
         },
         "lastActiveAt": {
-          ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('teachers').exists()) || !root.child('students').child($studentId).child('isKicked').val()",
+          ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('students').child($studentId).child('isKicked').val())",
           ".validate": "newData.isNumber()"
         },
         "isTournamentRegistered": {
-          ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('teachers').exists()) || !root.child('students').child($studentId).child('isKicked').val()",
+          ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('students').child($studentId).child('isKicked').val())",
           ".validate": "newData.isBoolean()"
         },
         "tournamentRegisteredAt": {
-          ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('teachers').exists()) || !root.child('students').child($studentId).child('isKicked').val()",
+          ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('students').child($studentId).child('isKicked').val())",
           ".validate": "newData.isNumber()"
         }
       }
@@ -74,13 +80,13 @@
 
     "activeRpsSession": {
       ".read": true,
-      ".write": "auth != null && (root.child('teachers').child(auth.uid).exists() || !root.child('teachers').exists())",
+      ".write": "auth != null && root.child('teachers').child(auth.uid).exists()",
       "p1Choice": {
-        ".write": true,
+        ".write": "auth != null",
         ".validate": "newData.isString() && newData.val().matches(/^(rock|paper|scissors)$/)"
       },
       "p2Choice": {
-        ".write": true,
+        ".write": "auth != null",
         ".validate": "newData.isString() && newData.val().matches(/^(rock|paper|scissors)$/)"
       }
     }
